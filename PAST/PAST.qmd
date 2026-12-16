@@ -1,0 +1,279 @@
+---
+title: "PAST : construction des données environnementales à l'échelle IRIS"
+lang: fr
+format:
+  html:
+    toc: true
+    code-fold: true
+engine: knitr
+execute:
+  echo: true
+  error: false
+---
+
+Ce document applique les scripts adaptés de Paumelle et al. (2026), [MRC-PE](https://doi.org/10.57745/CDXXH6), licence Apache 2.0, et les extensions développées pour PAST. L'unité géographique est l'IRIS fixe choisi après le remaniement de 2016, en France métropolitaine.
+
+Les chemins, années et modules sont choisis dans `config.local.yml`. Le pilote proposé concerne le NO₂ journalier de 2015 (indicateur annuel en sortie) dans le Rhône. Les autres traitements ne sont activés qu'après vérification des fichiers et des métadonnées.
+
+# 1. Configuration et référentiel
+
+```{r}
+library(yaml)
+library(sf)
+library(terra)
+library(exactextractr)
+library(data.table)
+library(dplyr)
+library(readxl)
+
+stopifnot(file.exists("config.local.yml"))
+cfg <- read_yaml("config.local.yml")
+annees <- sort(as.integer(unlist(cfg$annees)))
+stopifnot(length(annees) > 0, all(annees %in% 2013:2024),
+          !anyDuplicated(annees))
+
+# Charger les fonctions PAST, conservées séparément pour les réutiliser.
+for (script in list.files("R", pattern = "[.]R$", recursive = TRUE,
+                          full.names = TRUE)) source(script)
+
+# Un chemin peut contenir {annee} ou être une liste nommée par année.
+fichier <- function(chemin, annee = NULL) {
+  if (is.list(chemin)) chemin <- chemin[[as.character(annee)]]
+  if (!is.null(annee) && !is.null(chemin))
+    chemin <- gsub("{annee}", as.character(annee), chemin, fixed = TRUE)
+  if (length(chemin) != 1L || !file.exists(chemin))
+    stop("Fichier à renseigner ou introuvable : ", paste(chemin, collapse = " "))
+  chemin
+}
+
+lire_couche <- function(chemin, couche = NULL) {
+  if (is.null(couche)) st_read(fichier(chemin), quiet = TRUE)
+  else st_read(fichier(chemin), layer = couche, quiet = TRUE)
+}
+
+# Jointure sans duplication de l'unité d'analyse.
+joindre <- function(a, b, cles) {
+  stopifnot(!anyDuplicated(as.data.frame(b)[cles]))
+  left_join(a, b, by = cles)
+}
+
+sortie <- cfg$dossier_sortie
+dir.create(sortie, recursive = TRUE, showWarnings = FALSE)
+file.copy("config.local.yml", file.path(sortie, "config_utilisee.yml"),
+          overwrite = TRUE)
+
+iris <- lire_couche(cfg$iris$fichier, cfg$iris$couche)
+id <- cfg$iris$id_col
+stopifnot(id %in% names(iris))
+iris[[id]] <- past_codes_iris(iris[[id]])
+# Retirer les DROM-COM, puis limiter éventuellement le pilote.
+iris <- iris[grepl("^([0-8][0-9]|9[0-5]|2[AB])", iris[[id]]), ]
+deps <- unlist(cfg$iris$departements)
+if (length(deps))
+  iris <- iris[substr(iris[[id]], 1, 2) %in% deps, ]
+stopifnot(nrow(iris) > 0, !anyNA(iris[[id]]),
+          !anyDuplicated(iris[[id]]), all(st_is_valid(iris)),
+          !any(st_is_empty(iris)), !is.na(st_crs(iris)))
+codes <- iris[[id]]
+data.frame(n_iris = length(codes), premiere_annee = min(annees),
+           derniere_annee = max(annees))
+```
+
+# 2. Indicateurs socio-territoriaux
+
+Les EDI sont affectés selon les périodes validées : 2011 pour 2013-2014 ; 2015 pour 2015-2016 ; 2017 pour 2017-2020 ; 2021 pour 2021-2024. Les quintiles nationaux sont conservés sans recalcul sur le sous-échantillon.
+
+L'urbanisation communale est regroupée en trois classes (1 dense, 2 intermédiaire, 3 rurale). Proposition à valider : données de population 2010 pour 2013-2017, 2018 pour 2018-2020, 2021 pour 2021-2024. La géographie de diffusion doit être distinguée de l'année des données de population.
+
+Les fichiers EDI et les grilles d'urbanisation doivent être harmonisés au référentiel de PAST avant activation. Une concordance des codes ne garantit pas la stabilité des contours.
+
+```{r}
+base_sociale <- expand.grid(code_iris = codes, annee = annees,
+                            stringsAsFactors = FALSE)
+cle <- c("code_iris", "annee")
+if (isTRUE(cfg$edi$actif)) {
+  stopifnot(isTRUE(cfg$edi$geographie_validee))
+  m <- c(2011L, 2015L, 2017L, 2021L)
+  requis <- as.character(unique(m[findInterval(annees, m)]))
+  editions <- lapply(cfg$edi$editions[requis], function(e) {
+    e$fichier <- fichier(e$fichier)
+    do.call(past_read_edi, e)
+  })
+  edi <- past_edi(iris, editions, annees, id_col = id)
+  base_sociale <- joindre(base_sociale, edi, cle)
+  fwrite(edi, file.path(sortie, "edi_iris_annee.csv.gz"))
+}
+if (isTRUE(cfg$urbanisation$actif)) {
+  stopifnot(isTRUE(cfg$urbanisation$geographie_validee),
+            isTRUE(cfg$urbanisation$regle_validee))
+  m <- sort(as.integer(unlist(cfg$urbanisation$millesimes)))
+  requis <- as.character(unique(m[findInterval(annees, m)]))
+  editions <- lapply(cfg$urbanisation$editions[requis], function(e) {
+    e$fichier <- fichier(e$fichier)
+    do.call(past_read_urbanisation, e)
+  })
+  urb <- past_urbanisation(iris, editions, annees, id_col = id,
+                          commune_col = cfg$iris$commune_col,
+                          millesimes = m)
+  base_sociale <- joindre(base_sociale, urb, cle)
+  fwrite(urb, file.path(sortie, "urbanisation_iris_annee.csv.gz"))
+}
+```
+
+# 3. Proximité des sources d'émission
+
+Distance en mètres depuis le centroïde géométrique de l'IRIS, à la route d'importance 1 ou 2 la plus proche et à l'ICPE la plus proche. Les deux distances sont fixes sur la période, sans reconstruction annuelle. Les installations en fonctionnement et en cessation sont retenues, sauf les cessations connues avant 2013. Les dates manquantes sont conservées et signalées comme une limite. Le fichier d'installations doit être vérifié au préalable (sites effectivement ICPE et millésime documenté).
+
+```{r}
+if (isTRUE(cfg$distances$actif)) {
+  r <- cfg$distances$routes
+  # Garder le réseau entier, même si les IRIS du pilote sont locaux.
+  routes <- do.call(rbind, lapply(unlist(r$fichiers), function(f) {
+    couche <- lire_couche(f, r$couche)
+    st_transform(couche[, r$importance_col, drop = FALSE], 2154)
+  }))
+
+  i <- cfg$distances$icpe
+  stopifnot(isTRUE(i$selection_validee))
+  if (grepl("[.]csv([.]gz)?$", i$fichier, ignore.case = TRUE)) {
+    icpe <- fread(fichier(i$fichier))
+    stopifnot(all(c(i$x_col, i$y_col) %in% names(icpe)),
+              !is.null(i$crs), length(i$x_col) == 1, length(i$y_col) == 1)
+    icpe[[i$x_col]] <- as.numeric(sub(",", ".", icpe[[i$x_col]], fixed = TRUE))
+    icpe[[i$y_col]] <- as.numeric(sub(",", ".", icpe[[i$y_col]], fixed = TRUE))
+    valides <- is.finite(icpe[[i$x_col]]) & is.finite(icpe[[i$y_col]])
+    message("ICPE sans coordonnées valides exclues : ", sum(!valides))
+    icpe <- st_as_sf(icpe[valides], coords = c(i$x_col, i$y_col), crs = i$crs)
+  } else icpe <- lire_couche(i$fichier, i$couche)
+  icpe <- past_prepare_icpe(icpe, statut_col = i$statut_col,
+                            statuts_retenus = unlist(i$statuts_retenus),
+                            cessation_col = i$cessation_col,
+                            format_date = i$format_date)
+  distances <- past_distances_sources(iris, routes, icpe,
+                 id_col = id, importance_col = r$importance_col)
+  base_sociale <- joindre(base_sociale, distances, "code_iris")
+  fwrite(distances, file.path(sortie, "distances_iris.csv.gz"))
+  rm(routes, icpe)
+}
+```
+
+# 4. Pollution atmosphérique et température
+
+Conserver la grille native INERIS. Les concentrations à l'IRIS sont des moyennes pondérées par la surface des mailles intersectées. Les dépassements annuels correspondent à la moyenne spatiale du nombre de jours de dépassement par maille, et non au comptage de jours au-dessus du seuil à l'IRIS. Le MDA8 de l'ozone n'est calculé que si les métadonnées confirment sa définition.
+
+PMcoarse est calculé par différence PM10 − PM2.5 sur les mêmes journées et mailles. Pour SAFRAN, les paramètres d'unité et de grille sont renseignés après consultation de la documentation. La couverture spatiale minimale provisoire est paramétrable. Pas d'imputation. Les moyennes annuelles INERIS et les moyennes des valeurs journalières IRIS peuvent diverger en cas de support spatial variable.
+
+```{r}
+dossier_air <- file.path(sortie, "pollution")
+dossier_temp <- file.path(sortie, "temperature")
+dir.create(dossier_air, recursive = TRUE, showWarnings = FALSE)
+fichiers_annuels <- character()
+bases <- vector("list", length(annees))
+
+# Traiter un polluant/une année à la fois, sans concaténer les fichiers journaliers.
+traiter_air <- function(nc, annee, polluant, mesure, variable = NULL) {
+  args <- list(nc_path = nc, annee = annee, polluant = polluant,
+               mesure = mesure, id_col = id, variable = variable,
+               mda8_confirme = isTRUE(cfg$air$mda8_confirme),
+               couverture_min = cfg$couverture_min)
+  annuel <- do.call(past_air_annual, c(args, list(iris_path = iris)))
+  if (polluant == "O3" && mesure == "daymax") {
+    saison <- do.call(past_air_annual,
+                     c(args, list(iris_path = iris, saison = "mai_octobre")))
+    annuel <- rbind(annuel, saison)
+  }
+  if (isTRUE(cfg$air$jour_mois))
+    do.call(past_air_daily_monthly,
+            c(args, list(iris_path = iris, dossier_sortie = dossier_air)))
+  annuel
+}
+
+for (j in seq_along(annees)) {
+  an <- annees[j]
+  message("Traitement de l'année ", an)
+  base <- base_sociale[base_sociale$annee == an, ]
+
+  if (isTRUE(cfg$air$actif)) {
+    series <- Filter(function(s) isTRUE(s$actif), cfg$air$series)
+    annuels <- lapply(series, function(s)
+      traiter_air(fichier(s$fichier, an), an, s$polluant, s$mesure, s$variable))
+
+    if (isTRUE(cfg$air$pmcoarse)) {
+      p10 <- cfg$air$series$PM10
+      p25 <- cfg$air$series$PM25
+      pc <- past_pmcoarse(fichier(p10$fichier, an), fichier(p25$fichier, an),
+                          an, p10$variable, p25$variable)
+      annuels[["PMCOARSE"]] <- traiter_air(pc$raster, an, "PMCOARSE", "daymean")
+      fwrite(pc$controle, file.path(dossier_air,
+                             sprintf("PMCOARSE_controle_%d.csv.gz", an)))
+      rm(pc)
+    }
+    stopifnot(length(annuels) > 0)
+    annuel <- rbindlist(annuels)
+    chemin <- file.path(dossier_air, sprintf("pollution_annee_%d.csv.gz", an))
+    fwrite(annuel, chemin)
+    fichiers_annuels <- c(fichiers_annuels, chemin)
+    # Mettre les indicateurs annuels en colonnes pour les futures analyses.
+    annuel[, indicateur := paste(polluant, mesure, saison, sep = "_")]
+    stopifnot(!anyDuplicated(annuel, by = c(cle, "indicateur")))
+    large <- dcast(annuel, code_iris + annee ~ indicateur,
+                    value.var = c("concentration", "jours_depassement",
+                                  "couverture_spatiale"))
+    base <- joindre(base, large, cle)
+  }
+
+  if (isTRUE(cfg$temperature$actif)) {
+    t <- cfg$temperature
+    stopifnot(isTRUE(t$grille_verifiee),
+              !is.null(t$facteur_temperature), !is.null(t$facteur_coordonnees),
+              !is.null(t$crs_grille))
+    temp <- past_temperature_safran(
+      fichier(t$fichier, an), iris, an, dossier_temp,
+      facteur_temperature = t$facteur_temperature,
+      facteur_coordonnees = t$facteur_coordonnees,
+      crs_grille = t$crs_grille, id_col = id,
+      temperature_col = t$temperature_col, format_date = t$format_date,
+      couverture_min = cfg$couverture_min)
+    base <- joindre(base, temp$annuel, cle)
+  }
+
+  stopifnot(nrow(base) == length(codes), !anyDuplicated(base[cle]))
+  bases[[j]] <- base
+}
+
+# Évolution optionnelle, à condition d'avoir traité les deux périodes.
+if (isTRUE(cfg$air$actif) && isTRUE(cfg$air$evolution$actif)) {
+  serie <- rbindlist(lapply(fichiers_annuels, fread,
+                            colClasses = list(character = "code_iris")))
+  evolution <- past_air_evolution(serie, unlist(cfg$air$evolution$periode1),
+                                   unlist(cfg$air$evolution$periode2))
+  fwrite(evolution, file.path(dossier_air, "evolution.csv.gz"))
+}
+```
+
+# 5. Base annuelle assemblée et bilan
+
+Une ligne par IRIS et année, uniquement pour les modules activés. Les sorties journalières restent séparées, afin d'éviter une table nationale très volumineuse. Cette base ne contient aucune donnée individuelle.
+
+```{r}
+base_iris_annee <- rbindlist(bases)
+stopifnot(nrow(base_iris_annee) == length(codes) * length(annees),
+          !anyDuplicated(base_iris_annee, by = cle))
+saveRDS(base_iris_annee, file.path(sortie, "base_iris_annee.rds"))
+fwrite(base_iris_annee, file.path(sortie, "base_iris_annee.csv.gz"))
+
+# Bilan descriptif des valeurs manquantes (les seuils non applicables
+# donnent volontairement des NA dans les indicateurs de dépassement).
+bilan <- data.frame(variable = names(base_iris_annee),
+                    n_manquants = colSums(is.na(base_iris_annee)))
+bilan$pct_manquants <- round(100 * bilan$n_manquants / nrow(base_iris_annee), 2)
+fwrite(bilan, file.path(sortie, "bilan_manquants.csv"))
+capture.output(sessionInfo(), file = file.path(sortie, "sessionInfo.txt"))
+knitr::kable(bilan)
+```
+
+# Références et limites
+
+Paumelle M., Deram A., Lanier C., Occelli F. (2026), MRC-PE, [DOI](https://doi.org/10.57745/CDXXH6). Les scripts d'origine sont conservés dans le dépôt, avec leur licence Apache 2.0. Pour les sources, voir [l'inventaire](documentation/inventaire_donnees.md).
+
+Les fichiers réels et les tests R n'ont pas encore été exécutés dans l'environnement de développement. La procédure nécessite une première validation sur le pilote avant le calcul national, notamment les métadonnées INERIS, la couverture spatiale et les concordances géographiques. Les mesures de métaux par Geod'air et l'appariement REIN/SNDS ne sont pas inclus dans ce document.

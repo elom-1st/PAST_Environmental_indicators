@@ -11,8 +11,8 @@ past_air_evolution <- function(donnees, periode1, periode2) {
   stopifnot(length(periode1) > 0, length(periode2) > 0,
             !anyDuplicated(periode1), !anyDuplicated(periode2),
             !length(intersect(periode1, periode2)),
-            !anyDuplicated(donnees[c("code_iris", "year", "polluant", "mesure")]),
-            all(c(periode1, periode2) %in% donnees$year))
+            !anyDuplicated(donnees[c("code_iris", "annee", "polluant", "mesure", "saison")]),
+            all(c(periode1, periode2) %in% donnees$annee))
 
   # Comparer les moyennes des deux périodes pour chaque IRIS.
   # Contrairement au script original, le pourcentage est calculé
@@ -23,10 +23,10 @@ past_air_evolution <- function(donnees, periode1, periode2) {
   }
 
   donnees |>
-    group_by(code_iris, polluant, mesure) |>
+    group_by(code_iris, polluant, mesure, saison) |>
     summarise(
-      moyenne_p1 = moyenne_periode(year, concentration, periode1),
-      moyenne_p2 = moyenne_periode(year, concentration, periode2),
+      moyenne_p1 = moyenne_periode(annee, concentration, periode1),
+      moyenne_p2 = moyenne_periode(annee, concentration, periode2),
       .groups = "drop"
     ) |>
     mutate(evolution_pct = if_else(moyenne_p1 > 0,

@@ -5,15 +5,15 @@
 
 library(terra)
 
-past_pmcoarse <- function(pm10_path, pm25_path, year,
+past_pmcoarse <- function(pm10_path, pm25_path, annee,
                           variable_pm10 = NULL, variable_pm25 = NULL) {
   pm10 <- if (is.null(variable_pm10)) rast(pm10_path) else rast(pm10_path, subds = variable_pm10)
   pm25 <- if (is.null(variable_pm25)) rast(pm25_path) else rast(pm25_path, subds = variable_pm25)
 
   # Soustraire uniquement des concentrations sur la même grille,
   # pour les mêmes journées et dans la même unité.
-  jours <- seq(as.Date(paste0(year, "-01-01")),
-               as.Date(paste0(year, "-12-31")), by = "day")
+  jours <- seq(as.Date(paste0(annee, "-01-01")),
+               as.Date(paste0(annee, "-12-31")), by = "day")
   stopifnot(nzchar(crs(pm10)), nzchar(crs(pm25)),
             compareGeom(pm10, pm25, lyrs = TRUE),
             identical(as.Date(time(pm10)), jours),

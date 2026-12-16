@@ -1,69 +1,48 @@
-# Copyright and attribution: adapted from MRC-PE project,
-# Paumelle M, Deram A, Lanier C, Occelli F (2026).
-# https://doi.org/10.57745/CDXXH6
-# Original: 1 Contamination levels of environmental media/Air pollution/scripts/pm25/1_pm25_means.R
-# Original code licensed Apache-2.0; see repository LICENSE.
-# Modified for PAST: 2026-12-15. Native grids, exact area weighting,
-# annual IRIS-level output, explicit quality controls.
-# Draft: not validated on INERIS input files.
+# Adapté du projet MRC-PE : Paumelle M., Deram A., Lanier C., Occelli F. (2026).
+# https://doi.org/10.57745/CDXXH6 — Licence Apache-2.0 (voir LICENSE).
+# Script original : 1 Contamination levels of environmental media/Air pollution/scripts/pm25/1_pm25_means.R
+# Modification PAST : 16/12/2026. Version à tester.
+
+library(terra)
+library(sf)
+library(exactextractr)
 
 past_pm25_annual <- function(nc_path, iris_path, year, id_col = "CODE_IRIS",
                             variable = NULL) {
-  stopifnot(length(year) == 1L, is.finite(year), year == as.integer(year),
-            file.exists(nc_path), file.exists(iris_path))
-  for (pkg in c("terra", "sf", "exactextractr")) {
-    if (!requireNamespace(pkg, quietly = TRUE)) stop("Missing package: ", pkg)
-  }
-  r <- if (is.null(variable)) terra::rast(nc_path) else
-    terra::rast(nc_path, subds = variable)
-  if (!nzchar(terra::crs(r))) stop("Missing raster CRS")
-  dates <- terra::time(r)
-  expected <- seq(as.Date(sprintf("%d-01-01", year)),
-                  as.Date(sprintf("%d-12-31", year)), by = "day")
-  if (!inherits(dates, c("Date", "POSIXt")) ||
-      !identical(as.Date(dates, tz = "UTC"), expected)) {
-    stop("Daily time axis does not match the requested calendar year")
-  }
-  u <- unique(terra::units(r))
-  if (length(u) != 1L || is.na(u) || !nzchar(u)) {
-    stop("Missing or inconsistent concentration units: verify NetCDF metadata")
-  }
-  iris <- sf::st_read(iris_path, quiet = TRUE)
-  if (is.na(sf::st_crs(iris))) stop("Missing IRIS CRS")
-  if (!id_col %in% names(iris)) stop("Missing IRIS identifier")
-  ids <- as.character(iris[[id_col]])
-  if (anyNA(ids) || any(!grepl("^[0-9A-Z]{9}$", ids)) || anyDuplicated(ids))
-    stop("IRIS identifiers must be unique nine-character codes")
-  if (any(sf::st_is_empty(iris)) || any(!sf::st_is_valid(iris)))
-    stop("Empty or invalid IRIS geometries: repair explicitly upstream")
-  if (any(!as.character(sf::st_geometry_type(iris)) %in% c("POLYGON","MULTIPOLYGON")))
-    stop("IRIS geometry must be polygonal")
-  iris_r <- sf::st_transform(iris, terra::crs(r))
-  # Annual mean requires all daily values for each raster cell.
-  # No automatic imputation; missing/invalid days invalidate that cell.
-  annual <- terra::app(r, function(x) {
-    if (any(!is.finite(x)) || any(x < 0)) NA_real_ else mean(x)
-  })
-  names(annual) <- "pm25"
-  # True cell surface area is used in addition to intersection fractions.
-  area <- terra::cellSize(annual, unit = "m")
-  out <- exactextractr::exact_extract(
-    annual, iris_r, function(values, coverage_fraction, weights) {
-      a <- coverage_fraction * weights
-      valid <- is.finite(values) & is.finite(a) & a > 0
-      denom <- sum(a[valid])
-      c(mean = if (denom > 0) sum(values[valid] * a[valid]) / denom else NA_real_,
-        valid_area_m2 = denom,
-        cells = sum(valid))
-    }, weights = area, progress = FALSE)
-  # exactextractr returns a list of named vectors or a data frame depending on version.
-  if (is.list(out) && !is.data.frame(out)) out <- do.call(rbind, out)
-  out <- as.data.frame(out)
-  if (!all(c("mean","valid_area_m2","cells") %in% names(out)))
-    stop("Unexpected extraction result structure")
-  iris_area <- as.numeric(sf::st_area(sf::st_transform(iris, 3035)))
-  data.frame(code_iris = ids, year = as.integer(year),
-             pm25 = out$mean, source_unit = u,
-             valid_area_fraction = out$valid_area_m2 / iris_area,
-             n_cells = out$cells, stringsAsFactors = FALSE)
+
+  pollution <- if (is.null(variable)) rast(nc_path) else rast(nc_path, subds = variable)
+  iris <- st_read(iris_path, quiet = TRUE)
+
+  # Vérifier que le fichier contient bien tous les jours de l'année.
+  jours <- seq(as.Date(paste0(year, "-01-01")),
+               as.Date(paste0(year, "-12-31")), by = "day")
+  stopifnot(identical(as.Date(time(pollution)), jours),
+            nzchar(crs(pollution)), !is.na(st_crs(iris)),
+            id_col %in% names(iris), !anyNA(iris[[id_col]]),
+            !anyDuplicated(iris[[id_col]]), all(st_is_valid(iris)))
+  unite <- unique(terra::units(pollution))
+  stopifnot(length(unite) == 1, !is.na(unite), nzchar(unite))
+
+  # Garder la grille INERIS d'origine : affiner la grille ne crée pas
+  # d'information supplémentaire sur la pollution.
+  iris <- st_transform(iris, crs(pollution))
+
+  # Une cellule est retenue si toutes ses concentrations journalières
+  # sont disponibles et non négatives (règle provisoire, sans imputation).
+  pollution[pollution < 0] <- NA
+  moyenne_annuelle <- mean(pollution, na.rm = FALSE)
+
+  # Pondérer chaque cellule par la surface qu'elle occupe dans l'IRIS.
+  surface_cellule <- cellSize(moyenne_annuelle, unit = "m")
+  pm25 <- exact_extract(moyenne_annuelle, iris, "weighted_mean",
+                        weights = surface_cellule, progress = FALSE)
+  surface_valide <- exact_extract(ifel(is.na(moyenne_annuelle), NA, 1),
+                                  iris, "weighted_sum",
+                                  weights = surface_cellule, progress = FALSE)
+  surface_iris <- as.numeric(st_area(st_transform(iris, 3035)))
+
+  # Une ligne par IRIS et par année, avec la part de surface renseignée.
+  data.frame(code_iris = as.character(iris[[id_col]]), year = year,
+             pm25 = pm25, source_unit = unite,
+             valid_area_fraction = surface_valide / surface_iris)
 }

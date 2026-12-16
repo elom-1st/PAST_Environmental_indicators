@@ -109,7 +109,7 @@ edi:
 urbanisation:
   actif: false
   geographie_validee: false # vérifier les correspondances communales historiques
-  regle_validee: false # proposition 2010/2018/2021, à confirmer
+  regle_validee: true # règle 2010/2018/2021 validée par Elom
   millesimes: [2010, 2018, 2021]
   # Les noms de fichiers et classes sont des EXEMPLES à adapter.
   # Géographie de diffusion à choisir selon le référentiel PAST.

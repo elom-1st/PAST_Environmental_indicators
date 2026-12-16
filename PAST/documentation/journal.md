@@ -13,3 +13,7 @@ Source : [MRC-PE, script original](https://github.com/LGCgE-SIGLES/MRC-PE_Enviro
 ## Architecture cible
 
 Quarto pilote les modules R sélectionnés via un fichier de configuration YAML (chemins et paramètres). Environnement renv spécifique à PAST à créer après tests. Données brutes hors Git; ne jamais déposer de données individuelles de santé. Sorties et rapports de contrôle séparés. Les 22 scripts air seront audités avant sélection définitive; réseau routier et installations industrielles également.
+
+## 2026-12-16 : simplification du module PM2.5
+
+Fonctions usuelles de terra et exactextractr, commentaires en français et vérifications essentielles. Le nombre de cellules valides n'est plus exporté. Règle provisoire de complétude journalière conservée. Le test `PAST/tests/test_ponderation_spatiale.R` vérifie la pondération sur deux cellules synthétiques (résultat théorique : 16,67). Test écrit mais non exécuté : R indisponible dans l'environnement de travail. Aucun traitement réel INERIS effectué. La couverture reste une information de qualité, sans seuil d'exclusion définitif.

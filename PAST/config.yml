@@ -1,0 +1,134 @@
+# PAST : copier en config.local.yml et renseigner les chemins locaux.
+# Tous les chemins relatifs sont résolus depuis le dossier PAST.
+# Pilote : NO2 2015, département du Rhône. Pour la suite : sélectionner
+# annees: [2013, 2014, ..., 2024] (énumérer les 12 années), departements: [],
+# changer dossier_sortie, activer les modules et renseigner leurs paramètres.
+
+annees: [2015]
+dossier_sortie: "resultats/pilote"
+couverture_min: 0.99
+
+iris:
+  fichier: "donnees_brutes/iris/contours.gpkg" # Remplacer par ton référentiel fixe
+  couche: null
+  id_col: "CODE_IRIS"
+  commune_col: "INSEE_COM" # À vérifier dans le fichier
+  departements: ["69"] # [] = tous les IRIS métropolitains
+
+# {annee} est remplacé par l'année choisie.
+# Les noms NetCDF ci-dessous sont des exemples, pas des noms INERIS vérifiés.
+air:
+  actif: true
+  jour_mois: false # true pour produire également les fichiers journaliers et mensuels
+  pmcoarse: false # utilise les fichiers PM10 et PM25, même s'ils ne sont pas activés
+  mda8_confirme: false # true seulement après vérification des métadonnées O3
+  series:
+    PM25:
+      actif: false
+      polluant: "PM25"
+      mesure: "daymean"
+      fichier: "donnees_brutes/ineris/PM25_daymean_{annee}.nc"
+      variable: null
+    PM10:
+      actif: false
+      polluant: "PM10"
+      mesure: "daymean"
+      fichier: "donnees_brutes/ineris/PM10_daymean_{annee}.nc"
+      variable: null
+    NO2:
+      actif: true
+      polluant: "NO2"
+      mesure: "daymean"
+      fichier: "donnees_brutes/ineris/NO2_daymean_{annee}.nc"
+      variable: null
+    NO2_max:
+      actif: false
+      polluant: "NO2"
+      mesure: "daymax"
+      fichier: "donnees_brutes/ineris/NO2_daymax_{annee}.nc"
+      variable: null
+    O3:
+      actif: false
+      polluant: "O3"
+      mesure: "daymean"
+      fichier: "donnees_brutes/ineris/O3_daymean_{annee}.nc"
+      variable: null
+    O3_MDA8:
+      actif: false
+      polluant: "O3"
+      mesure: "daymax"
+      fichier: "donnees_brutes/ineris/O3_daymax_{annee}.nc"
+      variable: null
+  evolution:
+    actif: false
+    periode1: []
+    periode2: []
+
+temperature:
+  actif: false
+  fichier: "donnees_brutes/safran/QUOT_SIM2_{annee}.csv.gz"
+  temperature_col: "T"
+  format_date: "%Y%m%d"
+  # Renseigner seulement après lecture du dictionnaire SAFRAN.
+  facteur_temperature: null
+  facteur_coordonnees: null
+  crs_grille: null
+  grille_verifiee: false
+
+distances:
+  actif: false
+  routes:
+    fichiers: ["donnees_brutes/bdtopo/troncon_de_route.gpkg"]
+    couche: null
+    importance_col: "importance"
+  icpe:
+    fichier: "donnees_brutes/icpe/icpe.gpkg"
+    couche: null
+    statut_col: null
+    statuts_retenus: []
+    cessation_col: null
+    format_date: "%Y-%m-%d"
+    # Si fichier CSV : colonnes des coordonnées et CRS source.
+    x_col: null
+    y_col: null
+    crs: null
+    # Confirmer que le fichier ne contient que des ICPE et que le millésime
+    # et les champs/limites du filtrage temporel sont vérifiés.
+    selection_validee: false
+
+edi:
+  actif: false
+  geographie_validee: false # vérifier les correspondances IRIS historiques
+  # Garder les quintiles fournis par MapInMed. Adapter colonnes et feuilles.
+  editions:
+    "2011": {fichier: "donnees_brutes/edi/edi2011-iris.xls", id_col: null, score_col: null, quintile_col: null, feuille: 1}
+    "2015": {fichier: "donnees_brutes/edi/edi2015-alliris.xlsx", id_col: null, score_col: null, quintile_col: null, feuille: 1}
+    "2017": {fichier: "donnees_brutes/edi/20241104-edi2017-iris.xlsx", id_col: null, score_col: null, quintile_col: null, feuille: 1}
+    "2021": {fichier: "donnees_brutes/edi/EDI2021_IRIS_FM.xlsx", id_col: null, score_col: null, quintile_col: null, feuille: 1}
+
+urbanisation:
+  actif: false
+  geographie_validee: false # vérifier les correspondances communales historiques
+  regle_validee: false # proposition 2010/2018/2021, à confirmer
+  millesimes: [2010, 2018, 2021]
+  # Les noms de fichiers et classes sont des EXEMPLES à adapter.
+  # Géographie de diffusion à choisir selon le référentiel PAST.
+  editions:
+    "2010":
+      fichier: "donnees_brutes/urbanisation/densite_population2010.xlsx"
+      id_col: null
+      classe_col: null
+      feuille: 1
+      classes: {"1": 1, "2": 2, "3": 3, "4": 3}
+    "2018":
+      fichier: "donnees_brutes/urbanisation/densite_population2018.xlsx"
+      id_col: null
+      classe_col: null
+      feuille: 1
+      classes: {"1": 1, "2": 2, "3": 3}
+    "2021":
+      fichier: "donnees_brutes/urbanisation/densite_population2021.xlsx"
+      id_col: null
+      classe_col: null
+      feuille: 1
+      classes: {"1": 1, "2": 2, "3": 3}

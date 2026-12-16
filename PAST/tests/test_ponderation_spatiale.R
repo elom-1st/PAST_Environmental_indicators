@@ -23,6 +23,14 @@ stopifnot(abs(annuel$concentration - attendu) < 0.01,
           abs(annuel$jours_depassement - 122) < 0.1,
           annuel$couverture_spatiale >= 0.99,
           annuel$code_iris == "000000001")
+# Un raster annuel déjà agrégé doit donner la même moyenne spatiale,
+# sans inventer des jours de dépassement.
+raster_annuel <- grille[[1]]
+units(raster_annuel) <- "ug/m3"
+test_annuel <- past_air_annual_raster(raster_annuel, iris_test, 2016, "NO2")
+stopifnot(abs(test_annuel$concentration - attendu) < 0.01,
+          is.na(test_annuel$jours_depassement),
+          test_annuel$mesure == "moyenne_annuelle_fournie")
 sortie <- tempfile("past_test_")
 res <- past_air_daily_monthly(grille, iris_test, 2016, "PM25", sortie)
 stopifnot(length(res$fichiers_jour) == 12,

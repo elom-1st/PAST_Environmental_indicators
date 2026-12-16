@@ -7,10 +7,12 @@
 library(terra)
 library(sf)
 library(exactextractr)
+library(data.table)
 
-past_air_daily_monthly <- function(nc_path, iris_path, year, polluant,
-                                   mesure = "daymean", id_col = "CODE_IRIS",
-                                   variable = NULL, mda8_confirme = FALSE) {
+past_air_daily_monthly <- function(nc_path, iris_path, annee, polluant,
+                                   dossier_sortie, mesure = "daymean", id_col = "CODE_IRIS",
+                                   variable = NULL, mda8_confirme = FALSE,
+                                   couverture_min = 0.99) {
   polluant <- match.arg(polluant, c("PM25", "PM10", "NO2", "O3", "PMCOARSE"))
   mesure <- match.arg(mesure, c("daymean", "daymax"))
   stopifnot(polluant %in% c("NO2", "O3") || mesure == "daymean")
@@ -21,13 +23,14 @@ past_air_daily_monthly <- function(nc_path, iris_path, year, polluant,
 
   pollution <- if (inherits(nc_path, "SpatRaster")) nc_path else
     if (is.null(variable)) rast(nc_path) else rast(nc_path, subds = variable)
-  iris <- st_read(iris_path, quiet = TRUE)
-  jours <- seq(as.Date(paste0(year, "-01-01")),
-               as.Date(paste0(year, "-12-31")), by = "day")
+  iris <- if (inherits(iris_path, "sf")) iris_path else st_read(iris_path, quiet = TRUE)
+  jours <- seq(as.Date(paste0(annee, "-01-01")),
+               as.Date(paste0(annee, "-12-31")), by = "day")
   stopifnot(identical(as.Date(time(pollution)), jours),
             nzchar(crs(pollution)), !is.na(st_crs(iris)),
             id_col %in% names(iris), !anyNA(iris[[id_col]]),
-            !anyDuplicated(iris[[id_col]]), all(st_is_valid(iris)))
+            !anyDuplicated(iris[[id_col]]), all(st_is_valid(iris)), !any(st_is_empty(iris)),
+            couverture_min > 0, couverture_min <= 1)
   unite <- unique(terra::units(pollution))
   unite_standard <- gsub("[[:space:]^]", "", chartr("µμ", "uu", unite))
   stopifnot(length(unite_standard) == 1,
@@ -37,10 +40,12 @@ past_air_daily_monthly <- function(nc_path, iris_path, year, polluant,
   surface_cellule <- cellSize(pollution[[1]], unit = "m")
   surface_iris <- as.numeric(st_area(st_transform(iris, 3035)))
 
+  stopifnot(all(is.finite(surface_iris)), all(surface_iris > 0))
+  dir.create(dossier_sortie, recursive = TRUE, showWarnings = FALSE)
   # Traiter un mois à la fois pour limiter la mémoire utilisée.
   # Les moyennes journalières sont pondérées par la surface renseignée.
   mensuel <- vector("list", 12)
-  journalier <- vector("list", 12)
+  fichiers_jour <- character(12)
 
   for (mois in 1:12) {
     indice <- which(as.integer(format(jours, "%m")) == mois)
@@ -59,26 +64,34 @@ past_air_daily_monthly <- function(nc_path, iris_path, year, polluant,
     surfaces[!is.finite(surfaces)] <- 0
     couverture <- surfaces / surface_iris
 
-    journalier[[mois]] <- data.frame(
+    concentrations[couverture < couverture_min] <- NA_real_
+    journalier <- data.frame(
       code_iris = rep(as.character(iris[[id_col]]), times = length(indice)),
       date = rep(jours[indice], each = nrow(iris)),
       polluant = polluant, mesure = mesure,
       concentration = as.vector(concentrations),
-      valid_area_fraction = as.vector(couverture),
+      couverture_spatiale = as.vector(couverture),
       unite = "ug/m3")
+
+    fichiers_jour[mois] <- file.path(dossier_sortie,
+      sprintf("%s_%s_jour_%d_%02d.csv.gz", polluant, mesure, annee, mois))
+    fwrite(journalier, fichiers_jour[mois])
 
     # Pas d'imputation : la moyenne mensuelle nécessite une valeur
     # pour chaque jour. La couverture minimale permet de repérer
     # les mois où une partie de l'IRIS est mal renseignée.
     mensuel[[mois]] <- data.frame(
       code_iris = as.character(iris[[id_col]]),
-      year = year, mois = mois, polluant = polluant, mesure = mesure,
+      annee = annee, mois = mois, polluant = polluant, mesure = mesure,
       concentration = rowMeans(concentrations),
-      jours_valides = rowSums(!is.na(concentrations)),
+      n_jours = length(indice),
+      n_jours_valides = rowSums(!is.na(concentrations)),
       couverture_min = apply(couverture, 1, min),
       unite = "ug/m3")
   }
 
-  list(journalier = do.call(rbind, journalier),
-       mensuel = do.call(rbind, mensuel))
+  mensuel <- do.call(rbind, mensuel)
+  fwrite(mensuel, file.path(dossier_sortie,
+    sprintf("%s_%s_mois_%d.csv.gz", polluant, mesure, annee)))
+  invisible(list(fichiers_jour = fichiers_jour, mensuel = mensuel))
 }

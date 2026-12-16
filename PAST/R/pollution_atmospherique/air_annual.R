@@ -93,3 +93,47 @@ past_air_annual <- function(nc_path, iris_path, annee, polluant,
              jours_depassement = depassements, seuil_ug_m3 = seuil,
              couverture_spatiale = couverture)
 }
+
+# Test spatial à partir d'une moyenne annuelle déjà calculée par INERIS.
+# Ce raster ne permet ni de calculer des dépassements, ni de reconstruire les jours.
+past_air_annual_raster <- function(nc_path, iris_path, annee, polluant,
+                                   id_col = "CODE_IRIS", variable = NULL,
+                                   couverture_min = 0.99) {
+  pollution <- if (inherits(nc_path, "SpatRaster")) nc_path else
+    if (is.null(variable)) rast(nc_path) else rast(nc_path, subds = variable)
+  iris <- if (inherits(iris_path, "sf")) iris_path else st_read(iris_path, quiet = TRUE)
+  if (nlyr(pollution) != 1L)
+    stop("Sélectionner la variable de moyenne annuelle : une seule couche attendue.")
+  stopifnot(nzchar(crs(pollution)), !is.na(st_crs(iris)),
+            id_col %in% names(iris), !anyNA(iris[[id_col]]),
+            !anyDuplicated(iris[[id_col]]), all(st_is_valid(iris)),
+            !any(st_is_empty(iris)), couverture_min > 0, couverture_min <= 1)
+
+  unite <- unique(terra::units(pollution))
+  unite_standard <- gsub("[[:space:]^.]","", chartr("µμ", "uu", unite))
+  if (length(unite_standard) != 1L ||
+      !unite_standard %in% c("ug/m3", "ugm-3", "ug/m³", "ugm−3"))
+    stop("Vérifier l'unité NetCDF (µg/m³ attendus) : ", paste(unite, collapse = ", "))
+
+  # Garder les mailles natives et pondérer par leur surface dans l'IRIS.
+  iris <- st_transform(iris, crs(pollution))
+  pollution <- ifel(pollution < 0, NA, pollution)
+  surface_cellule <- cellSize(pollution, unit = "m")
+  concentration <- exact_extract(pollution, iris, "weighted_mean",
+                                   weights = surface_cellule, progress = FALSE)
+  surface_valide <- exact_extract(ifel(is.na(pollution), 0, 1), iris,
+                                   "weighted_sum", weights = surface_cellule,
+                                   progress = FALSE)
+  surface_iris <- as.numeric(st_area(st_transform(iris, 3035)))
+  stopifnot(all(is.finite(surface_iris)), all(surface_iris > 0))
+  surface_valide[!is.finite(surface_valide)] <- 0
+  couverture <- surface_valide / surface_iris
+  concentration[!is.finite(concentration) | couverture < couverture_min] <- NA_real_
+
+  data.frame(code_iris = as.character(iris[[id_col]]), annee = annee,
+             polluant = polluant, mesure = "moyenne_annuelle_fournie",
+             saison = "annee", concentration = concentration,
+             unite = "ug/m3", unite_source = unite,
+             jours_depassement = NA_real_, seuil_ug_m3 = NA_real_,
+             couverture_spatiale = couverture)
+}

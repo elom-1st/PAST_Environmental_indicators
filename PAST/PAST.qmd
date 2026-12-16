@@ -83,7 +83,7 @@ data.frame(n_iris = length(codes), premiere_annee = min(annees),
 
 Les EDI sont affectés selon les périodes validées : 2011 pour 2013-2014 ; 2015 pour 2015-2016 ; 2017 pour 2017-2020 ; 2021 pour 2021-2024. Les quintiles nationaux sont conservés sans recalcul sur le sous-échantillon.
 
-L'urbanisation communale est regroupée en trois classes (1 dense, 2 intermédiaire, 3 rurale). Proposition à valider : données de population 2010 pour 2013-2017, 2018 pour 2018-2020, 2021 pour 2021-2024. La géographie de diffusion doit être distinguée de l'année des données de population.
+L'urbanisation communale est regroupée en trois classes (1 dense, 2 intermédiaire, 3 rurale). Règle validée : données de population 2010 pour 2013-2017, 2018 pour 2018-2020, 2021 pour 2021-2024. La géographie de diffusion doit être distinguée de l'année des données de population.
 
 Les fichiers EDI et les grilles d'urbanisation doivent être harmonisés au référentiel de PAST avant activation. Une concordance des codes ne garantit pas la stabilité des contours.
 

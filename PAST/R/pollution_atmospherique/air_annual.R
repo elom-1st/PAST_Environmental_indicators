@@ -15,7 +15,7 @@ past_air_annual <- function(nc_path, iris_path, year, polluant,
                             mesure = c("daymean", "daymax"),
                             id_col = "CODE_IRIS", variable = NULL, seuil = NULL,
                             saison = c("annee", "mai_octobre"), mda8_confirme = FALSE) {
-  polluant <- match.arg(polluant, c("PM25", "PM10", "NO2", "O3"))
+  polluant <- match.arg(polluant, c("PM25", "PM10", "NO2", "O3", "PMCOARSE"))
   mesure <- match.arg(mesure)
   saison <- match.arg(saison)
   stopifnot(polluant %in% c("NO2", "O3") || mesure == "daymean",
@@ -24,12 +24,13 @@ past_air_annual <- function(nc_path, iris_path, year, polluant,
     stop("Confirmer dans les métadonnées que daymax correspond au MDA8.")
   if (is.null(seuil)) seuil <- if (polluant == "O3") {
     if (mesure == "daymax" && saison == "annee") 100 else NA_real_
-  } else c(PM25 = 15, PM10 = 45, NO2 = 25)[[polluant]]
+  } else c(PM25 = 15, PM10 = 45, NO2 = 25, PMCOARSE = NA_real_)[[polluant]]
   if (polluant == "O3" && (mesure == "daymean" || saison != "annee")) seuil <- NA_real_
   # Pour NO2 daymax, 25 est un seuil descriptif repris de Paumelle,
   # et non une recommandation OMS pour le maximum journalier.
 
-  pollution <- if (is.null(variable)) rast(nc_path) else rast(nc_path, subds = variable)
+  pollution <- if (inherits(nc_path, "SpatRaster")) nc_path else
+    if (is.null(variable)) rast(nc_path) else rast(nc_path, subds = variable)
   iris <- st_read(iris_path, quiet = TRUE)
 
   # Vérifier que le fichier contient bien tous les jours de l'année.

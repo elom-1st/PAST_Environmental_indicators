@@ -2,7 +2,7 @@
 # Renseigner une seule fois le dossier racine des données (chemin absolu conseillé).
 # Les champs fichier/fichiers sont des noms ou des chemins relatifs à ce dossier.
 # Exemple Windows : dossier_donnees: "C:/Users/Elom/Documents/PAST_Donnees"
-# Le premier test porte sur le NO2 2015 à l'échelle nationale.
+# Le premier test porte sur le raster de moyenne annuelle NO2 2015, national.
 # Pour la suite : sélectionner les 12 années et activer les modules utiles.
 
 dossier_donnees: "donnees_brutes" # Remplacer par ton dossier de données
@@ -11,7 +11,7 @@ dossier_sortie: "resultats/test_national_2015"
 couverture_min: 0.99
 
 iris:
-  fichier: "contours.gpkg" # Remplacer par ton référentiel fixe
+  fichier: "CONTOURS-IRIS.shp" # Référentiel fixe à vérifier
   couche: null
   id_col: "CODE_IRIS"
   commune_col: "INSEE_COM" # À vérifier dans le fichier
@@ -41,7 +41,8 @@ air:
       actif: true
       polluant: "NO2"
       mesure: "daymean"
-      fichier: "NO2_daymean_{annee}.nc"
+      source: "annuelle" # Test spatial ; remplacer par "journaliere" pour les fichiers quotidiens
+      fichier: "FRA_{annee}_NO2.nc"
       variable: null
     NO2_max:
       actif: false

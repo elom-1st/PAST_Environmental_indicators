@@ -13,7 +13,7 @@ execute:
 
 Ce document applique les scripts adaptés de Paumelle et al. (2026), [MRC-PE](https://doi.org/10.57745/CDXXH6), licence Apache 2.0, et les extensions développées pour PAST. L'unité géographique est l'IRIS fixe choisi après le remaniement de 2016, en France métropolitaine.
 
-Les chemins, années et modules sont choisis dans `config.local.yml`. Le pilote proposé concerne le NO₂ journalier de 2015 (indicateur annuel en sortie) dans le Rhône. Les autres traitements ne sont activés qu'après vérification des fichiers et des métadonnées.
+Les chemins, années et modules sont choisis dans `config.local.yml`, avec un dossier racine unique pour les données. Le premier test concerne le NO₂ journalier de 2015 (indicateur annuel en sortie) en France métropolitaine. Une restriction géographique reste possible sans préparer de fichiers locaux séparés. Les autres traitements ne sont activés qu'après vérification des fichiers et des métadonnées.
 
 # 1. Configuration et référentiel
 
@@ -28,6 +28,10 @@ library(readxl)
 
 stopifnot(file.exists("config.local.yml"))
 cfg <- read_yaml("config.local.yml")
+# Le dossier racine est renseigné une seule fois dans la configuration.
+dossier_donnees <- if (is.null(cfg$dossier_donnees)) "." else
+  path.expand(cfg$dossier_donnees)
+stopifnot(dir.exists(dossier_donnees))
 annees <- sort(as.integer(unlist(cfg$annees)))
 stopifnot(length(annees) > 0, all(annees %in% 2013:2024),
           !anyDuplicated(annees))
@@ -36,13 +40,20 @@ stopifnot(length(annees) > 0, all(annees %in% 2013:2024),
 for (script in list.files("R", pattern = "[.]R$", recursive = TRUE,
                           full.names = TRUE)) source(script)
 
+# Les noms relatifs sont complétés par le dossier racine des données.
 # Un chemin peut contenir {annee} ou être une liste nommée par année.
 fichier <- function(chemin, annee = NULL) {
   if (is.list(chemin)) chemin <- chemin[[as.character(annee)]]
-  if (!is.null(annee) && !is.null(chemin))
+  if (length(chemin) != 1L || is.na(chemin) || !nzchar(chemin))
+    stop("Nom du fichier à renseigner pour l'année ", annee)
+  if (!is.null(annee))
     chemin <- gsub("{annee}", as.character(annee), chemin, fixed = TRUE)
-  if (length(chemin) != 1L || !file.exists(chemin))
-    stop("Fichier à renseigner ou introuvable : ", paste(chemin, collapse = " "))
+  chemin <- path.expand(chemin)
+  # Les chemins absolus restent utilisables (utiliser / sous Windows).
+  if (!grepl("^(/|[A-Za-z]:)", chemin))
+    chemin <- file.path(dossier_donnees, chemin)
+  if (!file.exists(chemin))
+    stop("Fichier introuvable : ", chemin)
   chemin
 }
 
@@ -280,4 +291,4 @@ knitr::kable(bilan)
 
 Paumelle M., Deram A., Lanier C., Occelli F. (2026), MRC-PE, [DOI](https://doi.org/10.57745/CDXXH6). Les scripts d'origine sont conservés dans le dépôt, avec leur licence Apache 2.0. Pour les sources, voir [l'inventaire](documentation/inventaire_donnees.md).
 
-Les fichiers réels et les tests R n'ont pas encore été exécutés dans l'environnement de développement. La procédure nécessite une première validation sur le pilote avant le calcul national, notamment les métadonnées INERIS, la couverture spatiale et les concordances géographiques. Les mesures de métaux par Geod'air et l'appariement REIN/SNDS ne sont pas inclus dans ce document.
+Les fichiers réels et les tests R n'ont pas encore été exécutés dans l'environnement de développement. La procédure nécessite une première validation sur une année nationale avant le calcul complet, notamment les métadonnées INERIS, la couverture spatiale et les concordances géographiques. Les mesures de métaux par Geod'air et l'appariement REIN/SNDS ne sont pas inclus dans ce document.

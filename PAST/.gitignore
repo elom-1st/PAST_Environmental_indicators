@@ -1,0 +1,13 @@
+# Données et paramètres locaux
+/config.local.yml
+/donnees_brutes/
+/resultats/
+# Quarto et R
+/PAST.html
+/PAST_files/
+/.quarto/
+/.Rhistory
+/.RData
+/.Rproj.user/
+/renv/library/
+/renv/staging/

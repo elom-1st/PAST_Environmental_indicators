@@ -11,7 +11,7 @@ library(exactextractr)
 past_air_daily_monthly <- function(nc_path, iris_path, year, polluant,
                                    mesure = "daymean", id_col = "CODE_IRIS",
                                    variable = NULL, mda8_confirme = FALSE) {
-  polluant <- match.arg(polluant, c("PM25", "PM10", "NO2", "O3"))
+  polluant <- match.arg(polluant, c("PM25", "PM10", "NO2", "O3", "PMCOARSE"))
   mesure <- match.arg(mesure, c("daymean", "daymax"))
   stopifnot(polluant %in% c("NO2", "O3") || mesure == "daymean")
   if (polluant == "O3" && mesure == "daymax") {
@@ -19,7 +19,8 @@ past_air_daily_monthly <- function(nc_path, iris_path, year, polluant,
     mesure <- "MDA8"
   }
 
-  pollution <- if (is.null(variable)) rast(nc_path) else rast(nc_path, subds = variable)
+  pollution <- if (inherits(nc_path, "SpatRaster")) nc_path else
+    if (is.null(variable)) rast(nc_path) else rast(nc_path, subds = variable)
   iris <- st_read(iris_path, quiet = TRUE)
   jours <- seq(as.Date(paste0(year, "-01-01")),
                as.Date(paste0(year, "-12-31")), by = "day")

@@ -16,6 +16,7 @@ past_temperature_safran <- function(fichier, iris, annee, dossier_sortie,
                                     temperature_col = "T",
                                     format_date = "%Y%m%d",
                                     couverture_min = 0.99) {
+  iris <- if (inherits(iris, "sf")) iris else st_read(iris, quiet = TRUE)
   # Les facteurs convertissent les valeurs du fichier en °C et en mètres.
   # Vérifier le dictionnaire du millésime avant de renseigner ces paramètres.
   # Les coordonnées doivent désigner le centre des mailles carrées de 8 km
@@ -59,8 +60,8 @@ past_temperature_safran <- function(fichier, iris, annee, dossier_sortie,
   }
   grille <- st_sf(as.data.frame(mailles),
                   geometry = st_sfc(Map(carre, xx, yy), crs = crs_grille))
-  grille <- st_transform(grille, 2154)
-  zones <- st_transform(iris[, id_col, drop = FALSE], 2154)
+  grille <- st_transform(grille, 3035)
+  zones <- st_transform(iris[, id_col, drop = FALSE], 3035)
   names(zones)[names(zones) == id_col] <- "code_iris"
   zones$code_iris <- as.character(zones$code_iris)
   zones$aire_iris <- as.numeric(st_area(zones))
@@ -85,17 +86,18 @@ past_temperature_safran <- function(fichier, iris, annee, dossier_sortie,
     valeurs <- merge(poids, meteo[date %in% jours_mois],
                      by = c("x", "y"), allow.cartesian = TRUE)
     quotidien <- valeurs[, .(
-      couverture = sum(poids[!is.na(temperature)]),
+      couverture_spatiale = sum(poids[!is.na(temperature)]),
       numerateur = sum(poids * temperature, na.rm = TRUE)
     ), by = .(code_iris, date)]
 
     # Conserver aussi les IRIS et jours non couverts.
     quotidien <- merge(CJ(code_iris = identifiants, date = jours_mois),
                        quotidien, by = c("code_iris", "date"), all.x = TRUE)
-    quotidien[is.na(couverture), couverture := 0]
-    quotidien[, temperature_c := fifelse(couverture >= couverture_min,
-                                         numerateur / couverture, NA_real_)]
+    quotidien[is.na(couverture_spatiale), couverture_spatiale := 0]
+    quotidien[, temperature_c := fifelse(couverture_spatiale >= couverture_min,
+                                         numerateur / couverture_spatiale, NA_real_)]
     quotidien[, numerateur := NULL]
+    quotidien[, unite := "degC"]
     fwrite(quotidien, file.path(dossier_sortie,
            sprintf("temperature_jour_%d_%02d.csv.gz", annee, m)))
 
@@ -103,6 +105,8 @@ past_temperature_safran <- function(fichier, iris, annee, dossier_sortie,
     mensuel[[m]] <- quotidien[, .(
       annee = annee, mois = m, n_jours = .N,
       n_jours_valides = sum(!is.na(temperature_c)),
+      couverture_min = min(couverture_spatiale),
+      unite = "degC",
       temperature_c = if (anyNA(temperature_c)) NA_real_ else mean(temperature_c)
     ), by = code_iris]
   }
@@ -111,6 +115,8 @@ past_temperature_safran <- function(fichier, iris, annee, dossier_sortie,
   annuel <- mois[, .(
     n_jours = sum(n_jours),
     n_jours_valides = sum(n_jours_valides),
+    couverture_min = min(couverture_min),
+    unite = "degC",
     temperature_c = if (anyNA(temperature_c)) NA_real_ else
       weighted.mean(temperature_c, n_jours)
   ), by = .(code_iris, annee)]

@@ -20,7 +20,7 @@ past_read_edi <- function(fichier, id_col, score_col, quintile_col, feuille = 1)
   score_txt <- trimws(edi[[score_col]])
   quintile_txt <- toupper(trimws(edi[[quintile_col]]))
   score <- as.numeric(sub(",", ".", score_txt, fixed = TRUE))
-  quintile <- as.integer(sub("^Q", "", quintile_txt))
+  quintile <- as.numeric(sub("^Q", "", quintile_txt))
 
   # Ne pas confondre une erreur de lecture et une donnée manquante.
   if (any(is.na(score) & !is.na(score_txt) & score_txt != "") ||
@@ -29,7 +29,7 @@ past_read_edi <- function(fichier, id_col, score_col, quintile_col, feuille = 1)
     stop("Vérifier le format des scores et des quintiles EDI.")
 
   data.frame(code_iris = past_codes_iris(edi[[id_col]]),
-             edi_score = score, edi_quintile = quintile)
+             edi_score = score, edi_quintile = as.integer(quintile))
 }
 
 # Les éditions sont une liste nommée de tables (2011, 2015, 2017, 2021),
@@ -43,7 +43,7 @@ past_edi <- function(iris, editions, annees = 2013:2024,
   codes <- past_codes_iris(iris[[id_col]])
   stopifnot(!anyNA(codes), !anyDuplicated(codes))
 
-  # Pour chaque année, retenir le dernier EDI disponible à cette date.
+  # Pour chaque année, retenir le dernier millésime non postérieur.
   millesime_annee <- millesimes[findInterval(annees, millesimes)]
   resultat <- lapply(unique(millesime_annee), function(millesime) {
     edi <- editions[[as.character(millesime)]]

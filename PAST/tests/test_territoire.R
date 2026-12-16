@@ -1,5 +1,6 @@
 # À exécuter depuis la racine du dépôt : Rscript PAST/tests/test_territoire.R
 source("PAST/R/socio_territorial/edi.R")
+source("PAST/R/socio_territorial/urbanisation.R")
 source("PAST/R/sources_emission/distances_sources.R")
 
 # Deux IRIS appariés et un IRIS absent des éditions EDI.
@@ -29,4 +30,18 @@ retenues <- past_prepare_icpe(icpe, statut_col = "statut",
                               statuts_retenus = c("fonctionnement", "cessation"),
                               cessation_col = "fermeture")
 stopifnot(identical(retenues$id, 2:5))
-message("Tests EDI et ICPE réussis.")
+# Deux IRIS d'une même commune partagent la classe communale ;
+# le millésime est actualisé en 2018 puis en 2021.
+iris$INSEE_COM <- c("01001", "01001", "01002")
+grilles <- list(
+  "2010" = data.frame(code_commune = "1001", urbanisation = 3L),
+  "2018" = data.frame(code_commune = "01001", urbanisation = 2L),
+  "2021" = data.frame(code_commune = "01001", urbanisation = 1L))
+urb <- past_urbanisation(iris, grilles)
+stopifnot(nrow(urb) == 36,
+          all(urb$urbanisation[urb$code_iris == "010010101"] ==
+                rep(c(3L, 2L, 1L), c(5, 3, 4))),
+          identical(urb$urbanisation[urb$code_iris == "010010101"],
+                    urb$urbanisation[urb$code_iris == "2A0040101"]),
+          all(is.na(urb$urbanisation[urb$code_iris == "010010102"])))
+message("Tests EDI, ICPE et urbanisation réussis.")

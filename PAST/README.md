@@ -9,7 +9,7 @@ Ce dossier contient les scripts R adaptés ou développés pour PAST, en complé
 
 ```r
 install.packages(c("yaml", "sf", "terra", "exactextractr", "data.table",
-                   "dplyr", "readxl", "knitr", "rmarkdown"))
+                   "dplyr", "readxl", "knitr", "rmarkdown", "R.utils"))
 ```
 
 3. Télécharger les données selon [l'inventaire](documentation/inventaire_donnees.md) et les conserver localement, jamais sur GitHub. Le pilote nécessite le référentiel IRIS et le fichier **journalier** NO2 INERIS de 2015 (un raster de moyenne annuelle seul ne suffit pas).

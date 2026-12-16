@@ -40,7 +40,7 @@ donnees_brutes/
   population/
 resultats/
 ```
-Conserver les fichiers originaux hors du dépôt Git. Le fichier `config.yml` est le modèle versionné ; renseigner les chemins réels dans sa copie locale `config.local.yml`. Le document `PAST.qmd` orchestre les modules, avec un pilote NO₂ 2015 dans le Rhône par défaut. Les données individuelles REIN/SNDS ne sont pas nécessaires pour construire la base environnementale et ne doivent pas être déposées sur GitHub.
+Conserver les fichiers originaux hors du dépôt Git. Le fichier `config.yml` est le modèle versionné ; renseigner le dossier racine unique `dossier_donnees` dans sa copie locale `config.local.yml` et les noms de fichiers relatifs à celui-ci. Les sous-dossiers proposés ci-dessus sont facultatifs. Le document `PAST.qmd` orchestre les modules, avec un premier test NO₂ 2015 sur l'ensemble des IRIS métropolitains par défaut. Les données individuelles REIN/SNDS ne sont pas nécessaires pour construire la base environnementale et ne doivent pas être déposées sur GitHub.
 
 ## Périmètre
 Les métaux atmosphériques et mesures Geod'air constituent un volet distinct du traitement des réanalyses ; leur faisabilité et l'assignation à l'IRIS doivent être documentées séparément. Aucun raster national de métaux ni méthode d'interpolation n'est présumé disponible. [API des mesures réglementées](https://www.data.gouv.fr/dataservices/api-mesure-des-concentrations-de-polluants-atmospheriques-reglementes).

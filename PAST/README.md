@@ -12,14 +12,14 @@ install.packages(c("yaml", "sf", "terra", "exactextractr", "data.table",
                    "dplyr", "readxl", "knitr", "rmarkdown", "R.utils"))
 ```
 
-3. Télécharger les données selon [l'inventaire](documentation/inventaire_donnees.md) et les conserver localement, jamais sur GitHub. Le pilote nécessite le référentiel IRIS et le fichier **journalier** NO2 INERIS de 2015 (un raster de moyenne annuelle seul ne suffit pas).
-4. Copier `config.yml` en `config.local.yml` et y renseigner les chemins. Par défaut, seul le NO2 annuel est activé, pour 2015 et le département du Rhône. Adapter le territoire et les noms de colonnes à tes fichiers.
+3. Télécharger les données nationales selon [l'inventaire](documentation/inventaire_donnees.md) et les conserver dans un dossier de données unique, local et hors GitHub. Le premier test nécessite le référentiel IRIS national et le fichier **journalier** NO2 INERIS de 2015 (un raster de moyenne annuelle seul ne suffit pas).
+4. Copier `config.yml` en `config.local.yml`. Renseigner une seule fois `dossier_donnees` avec le chemin de ce dossier (ex. `C:/Users/Elom/Documents/PAST_Donnees`), puis les noms exacts des fichiers dans les champs `fichier` ou `fichiers`. Un sous-dossier relatif est possible (ex. `ineris/NO2_2015.nc`), sans répéter le chemin racine. Conserver ensemble les composants de chaque Shapefile. Par défaut, seul le NO2 annuel est activé, pour 2015 et l'ensemble des IRIS métropolitains (`departements: []`). Adapter les noms de colonnes/variables aux fichiers. Aucun code du document Quarto à modifier.
 5. Ouvrir `PAST.qmd` puis cliquer sur **Render**. Dans un terminal ouvert dans le dossier `PAST`, l'équivalent est `quarto render PAST.qmd`.
-6. Examiner le rapport, les valeurs manquantes et la comparaison du pilote aux traitements déjà effectués dans QGIS. Une différence avec ton ancien résultat peut provenir de la méthode de pondération ou du support spatial.
+6. Examiner le rapport, les valeurs manquantes, l'unité, le nombre d'IRIS et comparer quelques IRIS (notamment ceux déjà traités dans QGIS). Une différence peut provenir de la méthode de pondération ou du support spatial. Aucun téléchargement distinct pour Lyon n'est nécessaire. Activer ensuite les autres modules sur une année, puis passer à 2013-2024.
 
 ## Passer à l'ensemble des traitements
 
-Modifier uniquement `config.local.yml` : préciser les années, retirer le filtre de départements (`[]`), activer les modules désirés, renseigner les chemins, variables et paramètres vérifiés. Utiliser un dossier de sortie distinct pour chaque configuration, notamment pour le passage du pilote au national. Un chemin annuel peut contenir le texte `{annee}` ; si les noms de fichiers diffèrent, remplacer ce chemin par une correspondance YAML (ex. `{"2015": "chemin/NO2_2015.nc", "2016": "chemin/autre_nom.nc"}`).
+Modifier uniquement `config.local.yml` : préciser les années, conserver `departements: []` pour la France métropolitaine (ou renseigner un filtre pour un contrôle local), activer les modules désirés, renseigner les noms de fichiers, variables et paramètres vérifiés. Utiliser un dossier de sortie distinct pour chaque configuration, notamment pour passer du premier test national à la production complète. Un chemin annuel peut contenir le texte `{annee}` ; si les noms de fichiers diffèrent, remplacer ce chemin par une correspondance YAML (ex. `{"2015": "chemin/NO2_2015.nc", "2016": "chemin/autre_nom.nc"}`).
 
 Les fichiers EDI et les grilles d'urbanisation peuvent être lus directement une fois leur compatibilité géographique vérifiée ; une harmonisation préalable est nécessaire si le référentiel diffère. L'affectation de l'urbanisation 2010/2018/2021 est validée (2013-2017, 2018-2020, 2021-2024). Les noms de feuilles, champs, formats des dates, unités SAFRAN et définition MDA8 restent à confirmer sur les fichiers réels. La base des ICPE doit contenir les sites réellement classés en fonctionnement ou cessation ; si la date de cessation est absente, l'exclusion des sites fermés avant 2013 ne peut être assurée.
 
@@ -32,7 +32,7 @@ Les fichiers EDI et les grilles d'urbanisation peuvent être lus directement une
 - Tables EDI, urbanisation et distances si activées.
 - `bilan_manquants.csv`, `config_utilisee.yml` et `sessionInfo.txt` : traçabilité du traitement.
 
-Les fichiers bruts, les données de santé REIN/SNDS, les paramètres locaux et les résultats ne doivent pas être versionnés. Les fichiers dans `donnees_brutes/` et `resultats/` sont ignorés par Git.
+Les fichiers bruts, les données de santé REIN/SNDS, les paramètres locaux et les résultats ne doivent pas être versionnés. Le dossier de données externe au dépôt est recommandé. Les fichiers dans `donnees_brutes/` et `resultats/`, ainsi que `config.local.yml`, sont ignorés par Git.
 
 ## Validation et reproductibilité
 

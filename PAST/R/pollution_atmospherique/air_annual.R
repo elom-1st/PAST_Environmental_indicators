@@ -11,10 +11,11 @@ library(terra)
 library(sf)
 library(exactextractr)
 
-past_air_annual <- function(nc_path, iris_path, year, polluant,
+past_air_annual <- function(nc_path, iris_path, annee, polluant,
                             mesure = c("daymean", "daymax"),
                             id_col = "CODE_IRIS", variable = NULL, seuil = NULL,
-                            saison = c("annee", "mai_octobre"), mda8_confirme = FALSE) {
+                            saison = c("annee", "mai_octobre"), mda8_confirme = FALSE,
+                            couverture_min = 0.99) {
   polluant <- match.arg(polluant, c("PM25", "PM10", "NO2", "O3", "PMCOARSE"))
   mesure <- match.arg(mesure)
   saison <- match.arg(saison)
@@ -31,15 +32,16 @@ past_air_annual <- function(nc_path, iris_path, year, polluant,
 
   pollution <- if (inherits(nc_path, "SpatRaster")) nc_path else
     if (is.null(variable)) rast(nc_path) else rast(nc_path, subds = variable)
-  iris <- st_read(iris_path, quiet = TRUE)
+  iris <- if (inherits(iris_path, "sf")) iris_path else st_read(iris_path, quiet = TRUE)
 
   # Vérifier que le fichier contient bien tous les jours de l'année.
-  jours <- seq(as.Date(paste0(year, "-01-01")),
-               as.Date(paste0(year, "-12-31")), by = "day")
+  jours <- seq(as.Date(paste0(annee, "-01-01")),
+               as.Date(paste0(annee, "-12-31")), by = "day")
   stopifnot(identical(as.Date(time(pollution)), jours),
             nzchar(crs(pollution)), !is.na(st_crs(iris)),
             id_col %in% names(iris), !anyNA(iris[[id_col]]),
-            !anyDuplicated(iris[[id_col]]), all(st_is_valid(iris)))
+            !anyDuplicated(iris[[id_col]]), all(st_is_valid(iris)), !any(st_is_empty(iris)),
+            couverture_min > 0, couverture_min <= 1)
   unite <- unique(terra::units(pollution))
   stopifnot(length(unite) == 1, !is.na(unite), nzchar(unite))
 
@@ -72,16 +74,22 @@ past_air_annual <- function(nc_path, iris_path, year, polluant,
   depassements <- if (is.na(seuil)) rep(NA_real_, nrow(iris)) else
     exact_extract(jours_depassement, iris, "weighted_mean",
                   weights = surface_cellule, progress = FALSE)
-  surface_valide <- exact_extract(ifel(is.na(moyenne_annuelle), NA, 1),
+  surface_valide <- exact_extract(ifel(is.na(moyenne_annuelle), 0, 1),
                                   iris, "weighted_sum",
                                   weights = surface_cellule, progress = FALSE)
   surface_iris <- as.numeric(st_area(st_transform(iris, 3035)))
 
-  # Une ligne par IRIS, année, polluant et type de mesure.
-  data.frame(code_iris = as.character(iris[[id_col]]), year = year,
+  stopifnot(all(is.finite(surface_iris)), all(surface_iris > 0))
+  surface_valide[!is.finite(surface_valide)] <- 0
+  couverture <- surface_valide / surface_iris
+  concentration[!is.finite(concentration) | couverture < couverture_min] <- NA_real_
+  depassements[!is.finite(depassements) | couverture < couverture_min] <- NA_real_
+
+  # Une ligne par IRIS, année, polluant, mesure et saison.
+  data.frame(code_iris = as.character(iris[[id_col]]), annee = annee,
              polluant = polluant, mesure = if (polluant == "O3" && mesure == "daymax") "MDA8" else mesure,
              saison = saison, concentration = concentration,
-             source_unit = unite,
+             unite = "ug/m3", unite_source = unite,
              jours_depassement = depassements, seuil_ug_m3 = seuil,
-             valid_area_fraction = surface_valide / surface_iris)
+             couverture_spatiale = couverture)
 }

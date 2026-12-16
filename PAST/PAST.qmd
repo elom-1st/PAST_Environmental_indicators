@@ -91,6 +91,10 @@ Les fichiers EDI et les grilles d'urbanisation doivent être harmonisés au réf
 base_sociale <- expand.grid(code_iris = codes, annee = annees,
                             stringsAsFactors = FALSE)
 cle <- c("code_iris", "annee")
+# Conserver aussi la commune de rattachement si elle est renseignée.
+if (cfg$iris$commune_col %in% names(iris))
+  base_sociale$code_commune <- rep(past_codes_commune(iris[[cfg$iris$commune_col]]),
+                                   times = length(annees))
 if (isTRUE(cfg$edi$actif)) {
   stopifnot(isTRUE(cfg$edi$geographie_validee))
   m <- c(2011L, 2015L, 2017L, 2021L)

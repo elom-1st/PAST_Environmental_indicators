@@ -29,8 +29,13 @@ past_prepare_icpe <- function(icpe, statut_col = NULL, statuts_retenus = NULL,
     cessation <- as.Date(dates, format = format_date)
     if (any(is.na(cessation) & !is.na(dates)))
       stop("Vérifier le format des dates de cessation.")
-    icpe <- icpe[is.na(cessation) |
-                   cessation >= as.Date(paste0(debut_etude, "-01-01")), ]
+    avant_etude <- !is.na(cessation) &
+      cessation < as.Date(paste0(debut_etude, "-01-01"))
+    message("ICPE exclues pour fermeture avant ", debut_etude, " : ",
+            sum(avant_etude))
+    icpe <- icpe[!avant_etude, ]
+  } else {
+    warning("Date de cessation non renseignée : impossible d'exclure les fermetures antérieures à l'étude.")
   }
 
   # Les sites sans coordonnées ne permettent pas de calculer une distance.

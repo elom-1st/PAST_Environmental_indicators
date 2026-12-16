@@ -13,7 +13,7 @@ execute:
 
 Ce document applique les scripts adaptés de Paumelle et al. (2026), [MRC-PE](https://doi.org/10.57745/CDXXH6), licence Apache 2.0, et les extensions développées pour PAST. L'unité géographique est l'IRIS fixe choisi après le remaniement de 2016, en France métropolitaine.
 
-Les chemins, années et modules sont choisis dans `config.local.yml`, avec un dossier racine unique pour les données. Le premier test concerne le NO₂ journalier de 2015 (indicateur annuel en sortie) en France métropolitaine. Une restriction géographique reste possible sans préparer de fichiers locaux séparés. Les autres traitements ne sont activés qu'après vérification des fichiers et des métadonnées.
+Les chemins, années et modules sont choisis dans `config.local.yml`, avec un dossier racine unique pour les données. Le premier test spatial concerne le raster de moyenne annuelle de NO₂ 2015 fourni par INERIS, en France métropolitaine. Il ne valide pas les traitements journaliers et mensuels. Une restriction géographique reste possible sans préparer de fichiers locaux séparés. Les autres traitements ne sont activés qu'après vérification des fichiers et des métadonnées.
 
 # 1. Configuration et référentiel
 
@@ -174,7 +174,7 @@ if (isTRUE(cfg$distances$actif)) {
 
 # 4. Pollution atmosphérique et température
 
-Conserver la grille native INERIS. Les concentrations à l'IRIS sont des moyennes pondérées par la surface des mailles intersectées. Les dépassements annuels correspondent à la moyenne spatiale du nombre de jours de dépassement par maille, et non au comptage de jours au-dessus du seuil à l'IRIS. Le MDA8 de l'ozone n'est calculé que si les métadonnées confirment sa définition.
+Conserver la grille native INERIS. Les concentrations à l'IRIS sont des moyennes pondérées par la surface des mailles intersectées. Les dépassements annuels correspondent à la moyenne spatiale du nombre de jours de dépassement par maille, et non au comptage de jours au-dessus du seuil à l'IRIS. Le MDA8 de l'ozone n'est calculé que si les métadonnées confirment sa définition. Le fichier annuel fourni par INERIS permet uniquement la validation spatiale : aucun nombre de jours de dépassement n'est calculé à partir de cette moyenne.
 
 PMcoarse est calculé par différence PM10 − PM2.5 sur les mêmes journées et mailles. Pour SAFRAN, les paramètres d'unité et de grille sont renseignés après consultation de la documentation. La couverture spatiale minimale provisoire est paramétrable. Pas d'imputation. Les moyennes annuelles INERIS et les moyennes des valeurs journalières IRIS peuvent diverger en cas de support spatial variable.
 
@@ -186,7 +186,16 @@ fichiers_annuels <- character()
 bases <- vector("list", length(annees))
 
 # Traiter un polluant/une année à la fois, sans concaténer les fichiers journaliers.
-traiter_air <- function(nc, annee, polluant, mesure, variable = NULL) {
+traiter_air <- function(nc, annee, polluant, mesure, variable = NULL,
+                         type_source = NULL) {
+  if (identical(type_source, "annuelle")) {
+    if (isTRUE(cfg$air$jour_mois))
+      stop("Les exports journaliers et mensuels nécessitent un fichier journalier.")
+    return(past_air_annual_raster(nc, iris, annee, polluant,
+                  id_col = id, variable = variable,
+                  couverture_min = cfg$couverture_min))
+  }
+  stopifnot(is.null(type_source) || identical(type_source, "journaliere"))
   args <- list(nc_path = nc, annee = annee, polluant = polluant,
                mesure = mesure, id_col = id, variable = variable,
                mda8_confirme = isTRUE(cfg$air$mda8_confirme),
@@ -211,7 +220,8 @@ for (j in seq_along(annees)) {
   if (isTRUE(cfg$air$actif)) {
     series <- Filter(function(s) isTRUE(s$actif), cfg$air$series)
     annuels <- lapply(series, function(s)
-      traiter_air(fichier(s$fichier, an), an, s$polluant, s$mesure, s$variable))
+      traiter_air(fichier(s$fichier, an), an, s$polluant, s$mesure,
+                   s$variable, type_source = s$source))
 
     if (isTRUE(cfg$air$pmcoarse)) {
       p10 <- cfg$air$series$PM10

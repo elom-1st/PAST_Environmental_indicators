@@ -41,6 +41,11 @@ past_urbanisation <- function(iris, editions, annees = 2013:2024,
             min(annees) >= min(millesimes))
   codes <- as.character(iris[[id_col]])
   communes <- past_codes_commune(iris[[commune_col]])
+  # Les arrondissements municipaux héritent de la classe de leur commune.
+  # Les codes IRIS restent inchangés.
+  communes[communes %in% 75101:75120] <- "75056"  # Paris
+  communes[communes %in% 69381:69389] <- "69123"  # Lyon
+  communes[communes %in% 13201:13216] <- "13055"  # Marseille
   stopifnot(!anyDuplicated(codes), !anyNA(codes), !anyNA(communes))
 
   millesimes <- sort(millesimes)

@@ -118,7 +118,7 @@ urbanisation:
   # Géographie de diffusion à choisir selon le référentiel PAST.
   editions:
     "2010":
-      fichier: "densite_population2010.xlsx"
+      fichier: "grille_densite_2010_4n_geo2017.xlsx"
       id_col: null
       classe_col: null
       feuille: 1

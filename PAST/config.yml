@@ -119,9 +119,10 @@ urbanisation:
   editions:
     "2010":
       fichier: "grille_densite_2010_4n_geo2017.xlsx"
-      id_col: null
-      classe_col: null
+      id_col: "CODGEO"
+      classe_col: "DENS"
       feuille: 1
+      skip: 4
       classes: {"1": 1, "2": 2, "3": 3, "4": 3}
     "2018":
       fichier: "densite_population2018.xlsx"

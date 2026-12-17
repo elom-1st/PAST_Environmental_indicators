@@ -72,11 +72,11 @@ temperature:
   fichier: "QUOT_SIM2_{annee}.csv.gz"
   temperature_col: "T"
   format_date: "%Y%m%d"
-  # Renseigner seulement après lecture du dictionnaire SAFRAN.
-  facteur_temperature: null
-  facteur_coordonnees: null
-  crs_grille: null
-  grille_verifiee: false
+  # Documentation Météo-France SIM : température en °C, coordonnées en hm.
+  facteur_temperature: 1
+  facteur_coordonnees: 100
+  crs_grille: 27572 # Lambert II étendu
+  grille_verifiee: false # confirmer la couverture sur le test national
 
 distances:
   actif: false

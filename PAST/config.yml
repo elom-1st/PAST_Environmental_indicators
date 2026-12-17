@@ -76,7 +76,7 @@ temperature:
   facteur_temperature: 1
   facteur_coordonnees: 100
   crs_grille: 27572 # Lambert II étendu
-  grille_verifiee: false # confirmer la couverture sur le test national
+  grille_verifiee: true # test national 2015 réussi ; contrôles maintenus pour chaque année
 
 distances:
   actif: false

@@ -16,8 +16,9 @@ past_codes_commune <- function(codes) {
 # classes : correspondance entre les codes du fichier et 1 (dense),
 # 2 (intermédiaire), 3 (rurale), vérifiée dans le dictionnaire INSEE.
 past_read_urbanisation <- function(fichier, id_col, classe_col, classes,
-                                   feuille = 1) {
-  tab <- readxl::read_excel(fichier, sheet = feuille, col_types = "text")
+                                   feuille = 1, skip = 0) {
+  tab <- readxl::read_excel(fichier, sheet = feuille, skip = skip,
+                            col_types = "text")
   stopifnot(all(c(id_col, classe_col) %in% names(tab)))
   classes <- unlist(classes)
   stopifnot(!is.null(names(classes)), all(classes %in% 1:3))

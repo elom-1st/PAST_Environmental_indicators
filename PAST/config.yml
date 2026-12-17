@@ -105,7 +105,7 @@ edi:
   # Garder les quintiles fournis par MapInMed. Adapter colonnes et feuilles.
   editions:
     "2011": {fichier: "edi2011-iris.xls", id_col: null, score_col: null, quintile_col: null, feuille: 1}
-    "2015": {fichier: "edi2015-alliris.xlsx", id_col: null, score_col: null, quintile_col: null, feuille: 1}
+    "2015": {fichier: "edi2015-alliris.xlsx", id_col: "IRIS", score_col: "EDI2015", quintile_col: "quintileEDI2015", feuille: 1}
     "2017": {fichier: "20241104-edi2017-iris.xlsx", id_col: null, score_col: null, quintile_col: null, feuille: 1}
     "2021": {fichier: "EDI2021_IRIS_FM.xlsx", id_col: null, score_col: null, quintile_col: null, feuille: 1}
 
